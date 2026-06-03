@@ -9,9 +9,11 @@ from playwright.async_api import Page
 from ..browser import (
     close_browser,
     create_stealth_context,
-    dismiss_cookie_banners,
+    dismiss_page_overlays,
+    page_has_unavailability,
     parse_price,
     parse_quantity,
+    set_ticket_quantity,
 )
 from ..config import (
     AXS_URL,
@@ -191,6 +193,22 @@ async def _open_transfer_section(page: Page) -> None:
             continue
 
 
+async def _verify_axs_listing(page: Page, title: str) -> bool:
+    row = page.locator("button, [role='button'], li, a, div").filter(has_text=title[:80]).first
+    if not await row.count():
+        return False
+
+    await row.click(force=True)
+    await page.wait_for_timeout(2_000)
+    await set_ticket_quantity(page, MIN_QUANTITY)
+
+    if await page_has_unavailability(page):
+        logger.info("AXS: '%s' not purchasable for qty %d", title[:80], MIN_QUANTITY)
+        return False
+
+    return True
+
+
 async def scrape_axs(headless: bool = True) -> list[TicketListing]:
     playwright, context = await create_stealth_context(headless=headless)
     page = await context.new_page()
@@ -211,7 +229,7 @@ async def scrape_axs(headless: bool = True) -> list[TicketListing]:
 
     try:
         await page.goto(AXS_URL, wait_until="domcontentloaded", timeout=BROWSER_TIMEOUT_MS)
-        await dismiss_cookie_banners(page)
+        await dismiss_page_overlays(page)
         await page.wait_for_timeout(PAGE_LOAD_WAIT_MS)
         await _open_transfer_section(page)
 
@@ -220,12 +238,13 @@ async def scrape_axs(headless: bool = True) -> list[TicketListing]:
         except Exception:
             pass
 
-        network_listings = await _extract_from_network("AXS", payloads, AXS_URL)
         dom_listings = await _extract_from_dom(page, AXS_URL)
 
         merged: dict[str, TicketListing] = {}
-        for listing in network_listings + dom_listings:
-            if listing.matches_criteria(MAX_PRICE, MIN_QUANTITY):
+        for listing in dom_listings:
+            if not listing.matches_criteria(MAX_PRICE, MIN_QUANTITY):
+                continue
+            if await _verify_axs_listing(page, listing.title):
                 merged[listing.listing_id] = listing
 
         logger.info("AXS: found %d matching listing(s)", len(merged))

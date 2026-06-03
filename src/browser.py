@@ -99,6 +99,62 @@ async def dismiss_cookie_banners(page: Page) -> None:
             continue
 
 
+UNAVAILABLE_PHRASES = (
+    "there aren't enough tickets",
+    "please update the quantity or ticket type",
+    "no tickets available",
+    "sold out",
+)
+
+
+async def dismiss_page_overlays(page: Page) -> None:
+    await dismiss_cookie_banners(page)
+    for selector in (
+        "button[aria-label='Close']",
+        "[data-testid='closeButton']",
+        "button:has-text('Close')",
+    ):
+        try:
+            button = page.locator(selector).first
+            if await button.is_visible(timeout=800):
+                await button.click(force=True)
+                await page.wait_for_timeout(300)
+        except Exception:
+            continue
+
+
+async def set_ticket_quantity(page: Page, quantity: int) -> None:
+    for selector in (
+        f"[data-testid*='quantity'] button:has-text('{quantity}')",
+        f"button:has-text('{quantity}')",
+    ):
+        locator = page.locator(selector).first
+        if await locator.count():
+            await locator.click(force=True)
+            await page.wait_for_timeout(400)
+            return
+
+    for select in await page.locator("select").all():
+        try:
+            await select.select_option(str(quantity))
+            await page.wait_for_timeout(400)
+            return
+        except Exception:
+            continue
+
+
+async def page_has_unavailability(page: Page) -> bool:
+    body = (await page.inner_text("body")).lower()
+    return any(phrase in body for phrase in UNAVAILABLE_PHRASES)
+
+
+async def click_find_tickets(page: Page) -> None:
+    find_btn = page.locator("[data-testid='findTicketsBtn']").first
+    if await find_btn.count():
+        await find_btn.click(force=True)
+        await page.wait_for_timeout(4_000)
+
+
 async def collect_json_responses(page: Page, url_patterns: tuple[str, ...]) -> list[Any]:
     payloads: list[Any] = []
 
