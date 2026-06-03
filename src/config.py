@@ -15,9 +15,8 @@ MAX_PRICE = float(os.getenv("MAX_PRICE", "178.45"))
 MIN_QUANTITY = int(os.getenv("MIN_QUANTITY", "2"))
 EVENT_END_DATE = "2026-07-04"
 
-GMAIL_USER = os.getenv("GMAIL_USER", "viko.victor88@gmail.com")
-GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "")
-RECIPIENT_EMAIL = os.getenv("RECIPIENT_EMAIL", "viko.victor88@gmail.com")
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 TICKETMASTER_URL = "https://www.ticketmaster.co.uk/event/3700636EDDFC7B3D"
 AXS_URL = (

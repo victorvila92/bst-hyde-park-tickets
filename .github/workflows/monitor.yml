@@ -45,9 +45,8 @@ jobs:
       - name: Run monitor
         if: steps.guard.outputs.skip != 'true'
         env:
-          GMAIL_USER: viko.victor88@gmail.com
-          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          RECIPIENT_EMAIL: ${{ secrets.RECIPIENT_EMAIL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MAX_PRICE: "178.45"
           MIN_QUANTITY: "2"
         run: python -m src.monitor

@@ -1,73 +1,68 @@
 from __future__ import annotations
 
+import json
 import logging
-import smtplib
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
+import urllib.error
+import urllib.request
 from html import escape
 
-from .config import GMAIL_APP_PASSWORD, GMAIL_USER, RECIPIENT_EMAIL, TicketListing
+from .config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, TicketListing
 
 logger = logging.getLogger(__name__)
 
 
-def _render_listing_rows(listings: list[TicketListing]) -> str:
-    rows = []
-    for listing in listings:
-        rows.append(
-            "<tr>"
-            f"<td>{escape(listing.platform)}</td>"
-            f"<td>{escape(listing.title)}</td>"
-            f"<td>£{listing.price:.2f}</td>"
-            f"<td>{listing.quantity}</td>"
-            f'<td><a href="{escape(listing.url)}">Buy now</a></td>'
-            "</tr>"
-        )
-    return "\n".join(rows)
+def _format_listing(listing: TicketListing) -> str:
+    short_title = escape(listing.title[:120])
+    return (
+        f"<b>{escape(listing.platform)}</b>\n"
+        f"{short_title}\n"
+        f"£{listing.price:.2f} · qty {listing.quantity}\n"
+        f'<a href="{escape(listing.url)}">Comprar</a>'
+    )
 
 
-def send_alert_email(listings: list[TicketListing]) -> None:
+def send_alert(listings: list[TicketListing]) -> None:
     if not listings:
         return
 
-    if not GMAIL_APP_PASSWORD:
-        raise RuntimeError("GMAIL_APP_PASSWORD is not configured")
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be configured")
 
-    subject = (
-        f"BST Hyde Park alert: {len(listings)} Gold listing(s) under target price"
+    lines = [
+        f"🎟 <b>BST Hyde Park</b> — {len(listings)} entrada(s) bajo el precio objetivo",
+        "",
+    ]
+    lines.extend(_format_listing(listing) for listing in listings)
+    lines.append("")
+    lines.append("Actúa rápido — las entradas de reventa vuelan.")
+
+    payload = {
+        "chat_id": TELEGRAM_CHAT_ID,
+        "text": "\n".join(lines),
+        "parse_mode": "HTML",
+        "disable_web_page_preview": False,
+    }
+
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
     )
-    html_body = f"""
-    <html>
-      <body>
-        <p>Found BST Hyde Park Gold Circle listings below your target price.</p>
-        <table border="1" cellpadding="8" cellspacing="0">
-          <thead>
-            <tr>
-              <th>Platform</th>
-              <th>Ticket</th>
-              <th>Price</th>
-              <th>Qty</th>
-              <th>Link</th>
-            </tr>
-          </thead>
-          <tbody>
-            {_render_listing_rows(listings)}
-          </tbody>
-        </table>
-        <p>Act quickly — resale listings sell fast.</p>
-      </body>
-    </html>
-    """
 
-    message = MIMEMultipart("alternative")
-    message["Subject"] = subject
-    message["From"] = GMAIL_USER
-    message["To"] = RECIPIENT_EMAIL
-    message.attach(MIMEText(html_body, "html", "utf-8"))
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            body = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        error_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Telegram API error: {error_body}") from exc
 
-    with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as smtp:
-        smtp.starttls()
-        smtp.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-        smtp.sendmail(GMAIL_USER, [RECIPIENT_EMAIL], message.as_string())
+    if not body.get("ok"):
+        raise RuntimeError(f"Telegram API rejected message: {body}")
 
-    logger.info("Alert email sent to %s for %d listing(s)", RECIPIENT_EMAIL, len(listings))
+    logger.info(
+        "Telegram alert sent to chat %s for %d listing(s)",
+        TELEGRAM_CHAT_ID,
+        len(listings),
+    )

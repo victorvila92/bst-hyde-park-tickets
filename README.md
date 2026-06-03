@@ -1,32 +1,46 @@
 # BST Hyde Park Ticket Monitor
 
-Monitors Ticketmaster and AXS resale/transfer listings for **BST Hyde Park (4 July 2026)** and sends an email when at least **2 Gold Circle** tickets appear below **£178.45**.
+Monitors Ticketmaster and AXS resale/transfer listings for **BST Hyde Park (4 July 2026)** and sends a **Telegram** alert when at least **2 Gold Circle** tickets appear below **£178.45**.
 
 ## How it works
 
 - Runs every **60 minutes** via GitHub Actions (free tier friendly)
 - Uses **Playwright + Chromium** with stealth settings to scrape both platforms
 - Deduplicates alerts with `state.json` (24h TTL per listing)
-- Sends HTML email alerts through **Gmail SMTP**
+- Sends instant push notifications via **Telegram Bot API**
 
 ## Setup
 
-### 1. Create a Gmail App Password
+### 1. Create a Telegram bot (2 minutes)
 
-1. Enable 2FA on your Google account
-2. Go to [Google App Passwords](https://myaccount.google.com/apppasswords)
-3. Create a password for "Mail"
+1. Open Telegram and message [@BotFather](https://t.me/BotFather)
+2. Send `/newbot` and follow the prompts
+3. Copy the **bot token** (looks like `123456789:ABCdef...`)
 
-### 2. Configure GitHub Secrets
+### 2. Get your chat ID
 
-In your repo: **Settings → Secrets and variables → Actions**
+1. Send any message to your new bot (e.g. `hola`)
+2. Open in the browser (replace `TOKEN`):
+   ```
+   https://api.telegram.org/botTOKEN/getUpdates
+   ```
+3. Copy the `"chat":{"id":123456789}` value — that's your **chat ID**
+
+### 3. Configure GitHub Secrets
+
+In [your repo](https://github.com/victorvila92/bst-hyde-park-tickets): **Settings → Secrets and variables → Actions → New repository secret**
 
 | Secret | Value |
 |--------|-------|
-| `GMAIL_APP_PASSWORD` | Your 16-character app password |
-| `RECIPIENT_EMAIL` | `viko.victor88@gmail.com` |
+| `TELEGRAM_BOT_TOKEN` | Token from BotFather |
+| `TELEGRAM_CHAT_ID` | Your numeric chat ID |
 
-### 3. Push to GitHub
+### 4. Push and run
+
+```bash
+git remote add origin https://github.com/victorvila92/bst-hyde-park-tickets.git
+git push -u origin master
+```
 
 The workflow runs automatically every hour. You can also trigger it manually from **Actions → BST Ticket Monitor → Run workflow**.
 
@@ -39,7 +53,7 @@ pip install -r requirements.txt
 python -m playwright install chromium
 
 copy .env.example .env
-# Edit .env with your Gmail app password
+# Edit .env with your Telegram token and chat ID
 
 python -m src.monitor --dry-run
 python -m src.monitor
@@ -65,20 +79,20 @@ Environment variables (see `.env.example`):
 |----------|---------|-------------|
 | `MAX_PRICE` | `178.45` | Alert threshold |
 | `MIN_QUANTITY` | `2` | Minimum tickets required |
-| `GMAIL_USER` | `viko.victor88@gmail.com` | Sender Gmail account |
-| `RECIPIENT_EMAIL` | same as above | Alert recipient |
+| `TELEGRAM_BOT_TOKEN` | — | Bot token from BotFather |
+| `TELEGRAM_CHAT_ID` | — | Your Telegram chat ID |
 
 ## Files
 
 - `src/monitor.py` — main orchestrator
 - `src/scrapers/ticketmaster.py` — Ticketmaster scraper
 - `src/scrapers/axs.py` — AXS scraper
-- `src/notifier.py` — email alerts
+- `src/notifier.py` — Telegram alerts
 - `src/state.py` — deduplication state
 - `.github/workflows/monitor.yml` — scheduled runner
 
 ## Cost
 
 - GitHub Actions: free (~48 min/day at hourly runs)
-- Gmail SMTP: free
+- Telegram Bot API: free
 - **Total: £0**

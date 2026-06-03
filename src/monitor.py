@@ -7,7 +7,7 @@ import sys
 from datetime import datetime, timezone
 
 from .config import EVENT_END_DATE, MAX_PRICE, MIN_QUANTITY
-from .notifier import send_alert_email
+from .notifier import send_alert
 from .scrapers import scrape_axs, scrape_ticketmaster
 from .state import filter_new_listing_ids, load_state, mark_notified, prune_stale_notifications, save_state
 
@@ -85,9 +85,9 @@ async def run_monitor(headless: bool = True, dry_run: bool = False) -> int:
         )
 
     if dry_run:
-        logger.info("Dry run enabled; email not sent.")
+        logger.info("Dry run enabled; Telegram alert not sent.")
     else:
-        send_alert_email(new_listings)
+        send_alert(new_listings)
         mark_notified(state, [listing.listing_id for listing in new_listings])
         save_state(state)
 
@@ -97,7 +97,7 @@ async def run_monitor(headless: bool = True, dry_run: bool = False) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Monitor BST Hyde Park resale ticket prices.")
     parser.add_argument("--headed", action="store_true", help="Run browser in headed mode.")
-    parser.add_argument("--dry-run", action="store_true", help="Scrape without sending email.")
+    parser.add_argument("--dry-run", action="store_true", help="Scrape without sending Telegram alert.")
     args = parser.parse_args()
 
     try:
